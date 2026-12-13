@@ -1,8 +1,15 @@
 import { Request, Response, NextFunction } from 'express';
-import { User } from '../models/User';
+import { User, UserRole } from '../models/User';
 import { StudyMaterial } from '../models/StudyMaterial';
 import { Category } from '../models/Category';
 import { hashPasswordForStorage } from '../utils/crypto';
+import { generateInitialPassword } from '../utils/passwordGenerator';
+import {
+  sendEmail,
+  resolveAppBaseUrl,
+  EmailDeliveryResult,
+} from '../services/emailService';
+import { renderWelcomeEmail } from '../templates/welcomeEmail';
 
 export const getPlatformStats = async (
   req: Request,
@@ -82,6 +89,8 @@ export const getUsers = async (
     const users = rawUsers.map((u) => ({
       ...u,
       id: u._id.toString(),
+      activationStatus: u.activationStatus || 'active',
+      activatedAt: u.activatedAt || null,
     }));
 
     res.json({
@@ -162,6 +171,10 @@ export const updateUser = async (
         email: user.email,
         role: user.role,
         isActive: user.isActive,
+        activationStatus: user.activationStatus || 'active',
+        activatedAt: user.activatedAt || null,
+        mustChangePassword: Boolean(user.mustChangePassword),
+        welcomeEmailSentAt: user.welcomeEmailSentAt || null,
         createdAt: user.createdAt,
       },
     });
@@ -287,12 +300,22 @@ export const createUser = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const { fullName, email, password, role } = req.body;
+    const {
+      fullName,
+      email,
+      password,
+      role,
+      sendEmail: shouldSendEmailRaw = true,
+      autoGeneratePassword: autoGenerateRaw = false,
+    } = req.body;
 
-    if (!fullName || !email || !password) {
+    const shouldSendEmail = Boolean(shouldSendEmailRaw);
+    const isAutoGenerate = Boolean(autoGenerateRaw) || (!password && shouldSendEmail);
+
+    if (!fullName || typeof fullName !== 'string' || !fullName.trim() || !email || typeof email !== 'string') {
       res.status(400).json({
         success: false,
-        message: 'Vui lòng cung cấp đầy đủ họ tên, Gmail và mật khẩu khởi tạo',
+        message: 'Vui lòng cung cấp đầy đủ họ tên và địa chỉ Gmail',
       });
       return;
     }
@@ -306,6 +329,39 @@ export const createUser = async (
       return;
     }
 
+    let initialPassword = '';
+    if (isAutoGenerate) {
+      initialPassword = generateInitialPassword(10);
+    } else {
+      if (!password || typeof password !== 'string') {
+        res.status(400).json({
+          success: false,
+          message: 'Vui lòng cung cấp mật khẩu khởi tạo hoặc bật chế độ tự động tạo mật khẩu',
+        });
+        return;
+      }
+
+      const isClientHash = /^[a-f0-9]{64}$/i.test(password);
+      if (shouldSendEmail && isClientHash) {
+        res.status(400).json({
+          success: false,
+          message:
+            'Không thể gửi email với mật khẩu đã băm sẵn. Vui lòng nhập mật khẩu thô hoặc bật tự động tạo mật khẩu.',
+        });
+        return;
+      }
+
+      if (!isClientHash && password.length < 6) {
+        res.status(400).json({
+          success: false,
+          message: 'Mật khẩu khởi tạo phải có ít nhất 6 ký tự',
+        });
+        return;
+      }
+
+      initialPassword = password;
+    }
+
     const existingUser = await User.findOne({ email: cleanEmail });
     if (existingUser) {
       res.status(400).json({
@@ -315,8 +371,8 @@ export const createUser = async (
       return;
     }
 
-    const validRole = ['student', 'teacher', 'admin'].includes(role) ? role : 'student';
-    const passwordHash = await hashPasswordForStorage(password, cleanEmail);
+    const validRole: UserRole = ['student', 'teacher', 'admin'].includes(role) ? role : 'student';
+    const passwordHash = await hashPasswordForStorage(initialPassword, cleanEmail);
 
     const user = await User.create({
       fullName: fullName.trim(),
@@ -324,19 +380,163 @@ export const createUser = async (
       passwordHash,
       role: validRole,
       isActive: true,
+      activationStatus: 'pending',
+      activatedAt: null,
+      mustChangePassword: true,
+      welcomeEmailSentAt: null,
     });
+
+    let emailDelivery: EmailDeliveryResult = {
+      attempted: false,
+      sent: false,
+      provider: (process.env.EMAIL_PROVIDER || 'console').trim().toLowerCase(),
+      error: null,
+    };
+
+    if (shouldSendEmail) {
+      const appBaseUrl = resolveAppBaseUrl();
+      const rendered = renderWelcomeEmail({
+        fullName: user.fullName,
+        email: user.email,
+        role: validRole,
+        initialPassword,
+        loginUrl: `${appBaseUrl}/dang-nhap`,
+        profileUrl: `${appBaseUrl}/tai-khoan`,
+        isResend: false,
+      });
+
+      emailDelivery = await sendEmail({
+        to: user.email,
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
+      });
+
+      if (emailDelivery.sent) {
+        user.welcomeEmailSentAt = new Date();
+        await user.save();
+      }
+    }
+
+    const roleLabel =
+      validRole === 'teacher'
+        ? 'Giáo viên'
+        : validRole === 'admin'
+          ? 'Quản trị viên'
+          : 'Học sinh';
+
+    let message = `Tạo tài khoản ${roleLabel} thành công`;
+    if (shouldSendEmail && emailDelivery.sent) {
+      message = `Tạo tài khoản ${roleLabel} và gửi email hướng dẫn đăng nhập đến ${user.email} thành công`;
+    } else if (shouldSendEmail && !emailDelivery.sent) {
+      message = `Đã tạo tài khoản ${roleLabel} nhưng gửi email thất bại. Bạn có thể bấm gửi lại hoặc sao chép mật khẩu tạm thời.`;
+    }
+
+    const shouldReturnGeneratedPassword =
+      isAutoGenerate && (!shouldSendEmail || !emailDelivery.sent);
 
     res.status(201).json({
       success: true,
-      message: `Tạo tài khoản ${validRole === 'teacher' ? 'Giáo viên' : validRole === 'admin' ? 'Quản trị viên' : 'Học sinh'} thành công`,
+      message,
       data: {
-        id: user._id,
+        id: user._id.toString(),
+        _id: user._id,
         fullName: user.fullName,
         email: user.email,
         role: user.role,
         isActive: user.isActive,
+        activationStatus: user.activationStatus,
+        activatedAt: user.activatedAt,
+        mustChangePassword: user.mustChangePassword,
+        welcomeEmailSentAt: user.welcomeEmailSentAt,
         createdAt: user.createdAt,
       },
+      emailDelivery,
+      ...(shouldReturnGeneratedPassword && { generatedPassword: initialPassword }),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const resendWelcomeEmail = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const user = await User.findById(id);
+
+    if (!user) {
+      res.status(404).json({ success: false, message: 'Không tìm thấy người dùng' });
+      return;
+    }
+
+    if (user.email === 'hailua112003@gmail.com') {
+      res.status(400).json({
+        success: false,
+        message: 'Không thể đặt lại mật khẩu và gửi lại email cho tài khoản Quản trị viên tối cao',
+      });
+      return;
+    }
+
+    if (!user.isActive) {
+      res.status(400).json({
+        success: false,
+        message: 'Tài khoản đang bị khóa. Vui lòng mở khóa tài khoản trước khi gửi lại email đăng nhập.',
+      });
+      return;
+    }
+
+    const newInitialPassword = generateInitialPassword(10);
+    user.passwordHash = await hashPasswordForStorage(newInitialPassword, user.email);
+    user.activationStatus = 'pending';
+    user.mustChangePassword = true;
+    await user.save();
+
+    const appBaseUrl = resolveAppBaseUrl();
+    const rendered = renderWelcomeEmail({
+      fullName: user.fullName,
+      email: user.email,
+      role: user.role,
+      initialPassword: newInitialPassword,
+      loginUrl: `${appBaseUrl}/dang-nhap`,
+      profileUrl: `${appBaseUrl}/tai-khoan`,
+      isResend: true,
+    });
+
+    const emailDelivery = await sendEmail({
+      to: user.email,
+      subject: rendered.subject,
+      html: rendered.html,
+      text: rendered.text,
+    });
+
+    if (emailDelivery.sent) {
+      user.welcomeEmailSentAt = new Date();
+      await user.save();
+    }
+
+    res.json({
+      success: true,
+      message: emailDelivery.sent
+        ? `Đã tạo mật khẩu khởi tạo mới và gửi email hướng dẫn đăng nhập đến ${user.email}`
+        : `Đã cập nhật mật khẩu khởi tạo mới nhưng gửi email thất bại. Vui lòng sao chép mật khẩu tạm thời hoặc thử lại.`,
+      data: {
+        id: user._id.toString(),
+        _id: user._id,
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+        isActive: user.isActive,
+        activationStatus: user.activationStatus,
+        activatedAt: user.activatedAt,
+        mustChangePassword: user.mustChangePassword,
+        welcomeEmailSentAt: user.welcomeEmailSentAt,
+      },
+      emailDelivery,
+      ...(!emailDelivery.sent && { generatedPassword: newInitialPassword }),
     });
   } catch (error) {
     next(error);

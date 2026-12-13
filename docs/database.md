@@ -24,6 +24,10 @@ erDiagram
         string bio
         string phone
         boolean isActive
+        string activationStatus "pending | active"
+        date activatedAt
+        boolean mustChangePassword
+        date welcomeEmailSentAt
         date createdAt
         date updatedAt
     }
@@ -101,7 +105,11 @@ Implemented in [`server/src/config/db.ts`](../server/src/config/db.ts).
 | `avatar` | `String` | Default `''` | Preset ID from 32-item whitelist (e.g., `'fox'`, `'rocket'`); legacy Unsplash URLs exist in seeded data. |
 | `bio` | `String` | Max 500 chars, default `''` | Displayed on lesson detail pages beneath teacher name. |
 | `phone` | `String` | Default `''` | Stored via `PUT /api/auth/profile` (max 20 chars truncated in controller). |
-| `isActive` | `Boolean` | Default `true` | When `false`, both `POST /api/auth/login` and `protect` middleware reject requests. |
+| `isActive` | `Boolean` | Default `true` | When `false`, both `POST /api/auth/login` and `protect` middleware reject requests (`Đã khóa`). |
+| `activationStatus` | `String` | Enum `['pending', 'active']`, default `'active'` | Set to `'pending'` (`Chờ kích hoạt`) on admin user creation / resend; flips automatically to `'active'` (`Hoạt động`) on first successful login. |
+| `activatedAt` | `Date \| null` | Default `null` | Timestamp recorded when `activationStatus` transitions from `'pending'` to `'active'` on login. |
+| `mustChangePassword` | `Boolean` | Default `false` | Set to `true` when provisioned or reset via welcome email; cleared automatically on `PUT /api/auth/change-password`. |
+| `welcomeEmailSentAt` | `Date \| null` | Default `null` | Timestamp of the last successful welcome/activation email delivery. |
 | `createdAt`, `updatedAt` | `Date` | Mongoose `timestamps: true` | Auto-managed. |
 
 ---

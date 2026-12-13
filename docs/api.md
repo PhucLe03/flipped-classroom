@@ -80,7 +80,7 @@ Controller: [`server/src/controllers/authController.ts`](../server/src/controlle
 | Method & Path | Auth | Description |
 | :--- | :--- | :--- |
 | `POST /api/auth/register` | Public | **Disabled (`403`)** — Public registration is closed; accounts are provisioned exclusively by Admins. |
-| `POST /api/auth/login` | Public | Authenticates an active `@gmail.com` user using 2-layer password verification and issues a 7-day JWT. |
+| `POST /api/auth/login` | Public | Authenticates an active `@gmail.com` user using 2-layer password verification, transitions `activationStatus` from `'pending'` to `'active'` on first login (recording `activatedAt`), and issues a 7-day JWT. |
 | `GET /api/auth/me` | `protect` | Returns the authenticated user's profile (`id`, `fullName`, `email`, `role`, `avatar`, `bio`, `phone`, `createdAt`). |
 | `PUT /api/auth/profile` | `protect` | Updates `fullName` (2–100 chars, no `<` or `>`), `avatar` (preset whitelist or `""`), `bio` (≤500), and `phone` (≤20). |
 | `PUT /api/auth/change-password` | `protect` | Verifies `currentPassword`, rejects reuse of current password, and stores `newPassword` via 2-layer hashing. |
@@ -166,7 +166,8 @@ Controller: [`server/src/controllers/adminController.ts`](../server/src/controll
 | :--- | :--- |
 | `GET /api/admin/stats` | Returns platform metrics: `totalUsers`, `totalTeachers`, `totalStudents`, `totalAdmins`, `totalMaterials`, `publishedMaterials`, `draftMaterials`, `totalCategories`, `totalViews`. |
 | `GET /api/admin/users` | Paginated user list (`passwordHash` omitted). Params: `role` (`student`\|`teacher`\|`admin`), `q` (search `fullName`/`email`), `page` (default `1`), `limit` (default `10`, max `100`). |
-| `POST /api/admin/users` | Provisions a new `@gmail.com` account. Body: `{ fullName, email, password, role? }`. |
+| `POST /api/admin/users` | Provisions a new `@gmail.com` account with `activationStatus: 'pending'` (`Chờ kích hoạt`) and optionally emails credentials via Resend/SMTP. Body: `{ fullName, email, role?, password?, sendEmail?: boolean (default true), autoGeneratePassword?: boolean }`. Returns `data`, `emailDelivery` (`{ attempted, sent, provider, error }`), and a one-time `generatedPassword` fallback only when auto-generated and email was not delivered. |
+| `POST /api/admin/users/:id/resend-welcome` | Generates a fresh temporary initial password, updates `passwordHash`, resets `activationStatus: 'pending'` & `mustChangePassword: true`, and re-sends the Vietnamese login email. Blocks Super Admin (`400`) and locked accounts (`400`). Returns `emailDelivery` (and one-time `generatedPassword` if delivery fails). |
 | `PUT /api/admin/users/:id` | Updates `fullName`, `role`, and/or `isActive`. Protects Super Admin from demotion or deactivation. |
 | `PATCH /api/admin/users/:id/role` | Legacy endpoint to update a user's `role`. *(See [Auth & Security](./auth-and-security.md) regarding Super Admin guard gap.)* |
 | `PATCH /api/admin/users/:id/status` | Legacy endpoint to toggle `isActive`. *(See [Auth & Security](./auth-and-security.md).)* |

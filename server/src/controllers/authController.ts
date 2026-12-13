@@ -84,6 +84,13 @@ export const login = async (
       return;
     }
 
+    // Tự động kích hoạt tài khoản ở lần đăng nhập đầu tiên
+    if (user.activationStatus === 'pending') {
+      user.activationStatus = 'active';
+      user.activatedAt = new Date();
+      await user.save();
+    }
+
     const token = generateToken(user);
 
     res.json({
@@ -97,6 +104,9 @@ export const login = async (
         role: user.role,
         avatar: user.avatar,
         bio: user.bio,
+        activationStatus: user.activationStatus || 'active',
+        activatedAt: user.activatedAt || null,
+        mustChangePassword: Boolean(user.mustChangePassword),
       },
     });
   } catch (error) {
@@ -125,6 +135,9 @@ export const getMe = async (
         avatar: req.user.avatar,
         bio: req.user.bio,
         phone: req.user.phone,
+        activationStatus: req.user.activationStatus || 'active',
+        activatedAt: req.user.activatedAt || null,
+        mustChangePassword: Boolean(req.user.mustChangePassword),
         createdAt: req.user.createdAt,
       },
     });
@@ -258,6 +271,7 @@ export const changePassword = async (
     // 4. Băm mật khẩu mới và lưu vào cơ sở dữ liệu
     const newPasswordHash = await hashPasswordForStorage(newPassword, user.email);
     user.passwordHash = newPasswordHash;
+    user.mustChangePassword = false;
     await user.save();
 
     res.json({
