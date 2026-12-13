@@ -1,4 +1,5 @@
 export type UserRole = 'student' | 'teacher' | 'admin';
+export type UserActivationStatus = 'pending' | 'active';
 
 export interface User {
   id: string;
@@ -10,6 +11,8 @@ export interface User {
   bio?: string;
   phone?: string;
   isActive?: boolean;
+  activationStatus?: UserActivationStatus;
+  activatedAt?: string | null;
   mustChangePassword?: boolean;
   welcomeEmailSentAt?: string | null;
   createdAt?: string;

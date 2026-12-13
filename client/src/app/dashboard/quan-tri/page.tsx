@@ -930,15 +930,22 @@ export default function AdminDashboardPage() {
                                 )}
                               </td>
                               <td className="px-4 py-4">
-                                <span
-                                  className={`rounded-full px-3 py-1 text-xs font-bold ${
-                                    (u as any).isActive !== false
-                                      ? 'bg-emerald-50 text-emerald-700'
-                                      : 'bg-red-50 text-red-700'
-                                  }`}
-                                >
-                                  {(u as any).isActive !== false ? 'Hoạt động' : 'Đã khóa'}
-                                </span>
+                                {(u as any).isActive === false ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-red-50 border border-red-200/80 px-3 py-1 text-xs font-bold text-red-700">
+                                    Đã khóa
+                                  </span>
+                                ) : u.activationStatus === 'pending' ? (
+                                  <span
+                                    className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-xs font-bold text-amber-800"
+                                    title="Người dùng chưa đăng nhập lần đầu sau khi được cấp tài khoản"
+                                  >
+                                    Chờ kích hoạt
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200/70 px-3 py-1 text-xs font-bold text-emerald-700">
+                                    Hoạt động
+                                  </span>
+                                )}
                               </td>
                               <td className="px-5 py-4 text-right">
                                 <div className="flex items-center justify-end gap-1.5">
@@ -1379,9 +1386,13 @@ export default function AdminDashboardPage() {
                         <option value="active">🟢 Hoạt động (Bình thường)</option>
                         <option value="inactive">🔴 Đã khóa (Tạm ngưng)</option>
                       </select>
-                      {editingUser.email === 'hailua112003@gmail.com' && (
+                      {editingUser.email === 'hailua112003@gmail.com' ? (
                         <p className="text-[10px] text-amber-600 mt-1">Super Admin không thể bị khóa</p>
-                      )}
+                      ) : editingUser.activationStatus === 'pending' && editIsActive ? (
+                        <p className="text-[10px] text-amber-700 mt-1">
+                          Đang chờ kích hoạt — sẽ tự chuyển sang Hoạt động khi người dùng đăng nhập lần đầu.
+                        </p>
+                      ) : null}
                     </div>
                   </div>
 

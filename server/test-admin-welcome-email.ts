@@ -114,9 +114,18 @@ async function runWelcomeEmailTests() {
 
     assert(autoRes.status === 201 && autoBody.success === true, 'POST /api/admin/users (auto + email) trả về 201');
     assert(autoBody.emailDelivery?.attempted === true && autoBody.emailDelivery?.sent === true, 'emailDelivery báo gửi thành công');
+    assert(autoBody.data?.activationStatus === 'pending' && autoBody.data?.activatedAt === null, 'Tài khoản mới tạo có trạng thái activationStatus = "pending" (Chờ kích hoạt)');
     assert(autoBody.data?.mustChangePassword === true, 'Tài khoản mới có mustChangePassword = true');
     assert(!!autoBody.data?.welcomeEmailSentAt, 'welcomeEmailSentAt được cập nhật sau khi gửi email');
     assert(autoBody.generatedPassword === undefined, 'Không lộ generatedPassword trong API response khi email gửi thành công');
+
+    // Kiểm tra danh sách GET /api/admin/users hiển thị đúng activationStatus = 'pending' trước khi đăng nhập
+    const listBeforeLogin = await fetch(`${baseUrl}/admin/users?role=teacher&limit=50`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    const listBeforeBody = await listBeforeLogin.json();
+    const createdInListBefore = (listBeforeBody.data || []).find((u: any) => u.email === autoEmail);
+    assert(createdInListBefore?.activationStatus === 'pending', 'GET /api/admin/users phản ánh trạng thái "pending" (Chờ kích hoạt) trước khi đăng nhập');
 
     const captured1 = getCapturedEmails();
     assert(captured1.length === 1 && captured1[0].to === autoEmail, 'Đã gửi đúng 1 email tới địa chỉ Gmail mới tạo');
@@ -137,7 +146,16 @@ async function runWelcomeEmailTests() {
     });
     const loginAutoBody = await loginAutoRes.json();
     assert(loginAutoRes.status === 200 && !!loginAutoBody.token, 'Người dùng đăng nhập thành công bằng mật khẩu từ email');
+    assert(loginAutoBody.user?.activationStatus === 'active' && !!loginAutoBody.user?.activatedAt, 'Đăng nhập lần đầu tự động chuyển activationStatus thành "active" và lưu activatedAt');
     assert(loginAutoBody.user?.mustChangePassword === true, 'Login response phản ánh mustChangePassword = true');
+
+    // Kiểm tra GET /api/admin/users đã chuyển sang active sau khi người dùng đăng nhập
+    const listAfterLogin = await fetch(`${baseUrl}/admin/users?role=teacher&limit=50`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    const listAfterBody = await listAfterLogin.json();
+    const createdInListAfter = (listAfterBody.data || []).find((u: any) => u.email === autoEmail);
+    assert(createdInListAfter?.activationStatus === 'active' && !!createdInListAfter?.activatedAt, 'GET /api/admin/users cập nhật trạng thái thành "active" (Hoạt động) sau khi đăng nhập');
 
     // Đổi mật khẩu lần đầu -> mustChangePassword chuyển thành false
     const newPersonalPass = 'MySecurePass2026!';
@@ -270,6 +288,7 @@ async function runWelcomeEmailTests() {
     });
     const resendBody = await resendRes.json();
     assert(resendRes.status === 200 && resendBody.emailDelivery?.sent === true, 'POST /api/admin/users/:id/resend-welcome gửi lại email thành công');
+    assert(resendBody.data?.activationStatus === 'pending', 'Gửi lại email kích hoạt đặt lại activationStatus về "pending"');
     assert(!!resendBody.data?.welcomeEmailSentAt, 'welcomeEmailSentAt được cập nhật sau khi gửi lại thành công');
 
     const capturedResend = getCapturedEmails();
@@ -288,7 +307,7 @@ async function runWelcomeEmailTests() {
     });
     assert(oldPwdLogin.status === 401, 'Mật khẩu cũ bị vô hiệu hóa sau khi resend');
 
-    // Mật khẩu mới đăng nhập thành công
+    // Mật khẩu mới đăng nhập thành công và kích hoạt lại tài khoản
     const newPwdLogin = await fetch(`${baseUrl}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -297,7 +316,8 @@ async function runWelcomeEmailTests() {
         password: computeClientHashOnServer(rotatedPassword, failMailEmail),
       }),
     });
-    assert(newPwdLogin.status === 200, 'Mật khẩu mới từ email resend đăng nhập thành công');
+    const newPwdBody = await newPwdLogin.json();
+    assert(newPwdLogin.status === 200 && newPwdBody.user?.activationStatus === 'active', 'Mật khẩu mới từ email resend đăng nhập thành công và chuyển activationStatus sang "active"');
 
     // Bảo vệ Super Admin & phân quyền non-admin & tài khoản bị khóa
     const resendSuperAdmin = await fetch(`${baseUrl}/admin/users/${admin!._id}/resend-welcome`, {

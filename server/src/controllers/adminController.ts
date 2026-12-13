@@ -89,6 +89,8 @@ export const getUsers = async (
     const users = rawUsers.map((u) => ({
       ...u,
       id: u._id.toString(),
+      activationStatus: u.activationStatus || 'active',
+      activatedAt: u.activatedAt || null,
     }));
 
     res.json({
@@ -169,6 +171,10 @@ export const updateUser = async (
         email: user.email,
         role: user.role,
         isActive: user.isActive,
+        activationStatus: user.activationStatus || 'active',
+        activatedAt: user.activatedAt || null,
+        mustChangePassword: Boolean(user.mustChangePassword),
+        welcomeEmailSentAt: user.welcomeEmailSentAt || null,
         createdAt: user.createdAt,
       },
     });
@@ -374,6 +380,8 @@ export const createUser = async (
       passwordHash,
       role: validRole,
       isActive: true,
+      activationStatus: 'pending',
+      activatedAt: null,
       mustChangePassword: true,
       welcomeEmailSentAt: null,
     });
@@ -437,6 +445,8 @@ export const createUser = async (
         email: user.email,
         role: user.role,
         isActive: user.isActive,
+        activationStatus: user.activationStatus,
+        activatedAt: user.activatedAt,
         mustChangePassword: user.mustChangePassword,
         welcomeEmailSentAt: user.welcomeEmailSentAt,
         createdAt: user.createdAt,
@@ -481,6 +491,7 @@ export const resendWelcomeEmail = async (
 
     const newInitialPassword = generateInitialPassword(10);
     user.passwordHash = await hashPasswordForStorage(newInitialPassword, user.email);
+    user.activationStatus = 'pending';
     user.mustChangePassword = true;
     await user.save();
 
@@ -519,6 +530,8 @@ export const resendWelcomeEmail = async (
         email: user.email,
         role: user.role,
         isActive: user.isActive,
+        activationStatus: user.activationStatus,
+        activatedAt: user.activatedAt,
         mustChangePassword: user.mustChangePassword,
         welcomeEmailSentAt: user.welcomeEmailSentAt,
       },
