@@ -155,7 +155,7 @@ Triggered on pushes/PRs to `master`, `main`, or `dev`, and manually via `workflo
 
 1. **Production Service (`flipped-classroom`)**: tracks `master`, root directory `server/`, `NODE_ENV=production`, `APP_ENV=production`, `MONGODB_URI` → `flipped_classroom`.
 2. **Developer Mode Service (`flipped-classroom-dev`)**: tracks `dev`, root directory `server/`, `NODE_ENV=production`, `APP_ENV=dev`, `MONGODB_URI` → `flipped_classroom_dev` (isolated DB on same Atlas cluster), separate `JWT_SECRET` & `PASSWORD_PEPPER`, `CLIENT_URL=https://<your-custom-domain>`.
-3. Build Command: `npm install && npm run build` | Start Command: `npm start`.
+3. Build Command: `npm install --include=dev && npm run build` *(required when `NODE_ENV=production` is set, since `rimraf`, `typescript`, and `@types/*` are in `devDependencies`)* | Start Command: `npm start`.
 
 ### 5.3 Backend → Vercel Serverless (Alternative)
 

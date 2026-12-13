@@ -136,7 +136,7 @@ Disallow: /dev/
 1. **Create `dev` branch**: `git checkout -b dev && git push -u origin dev` (after merging Developer Mode into `master`).
 2. **Render Dashboard — Create `flipped-classroom-dev` Web Service**:
    - **Branch**: `dev`, **Root Directory**: `server`
-   - **Build Command**: `npm install && npm run build` | **Start Command**: `npm start`
+   - **Build Command**: `npm install --include=dev && npm run build` *(needed when `NODE_ENV=production` is set so `rimraf` and `tsc` install)* | **Start Command**: `npm start`
    - **Environment Variables**: `NODE_ENV=production`, `APP_ENV=dev`, `MONGODB_URI=.../flipped_classroom_dev`, unique `JWT_SECRET` & `PASSWORD_PEPPER`, `CLIENT_URL=https://<your-custom-domain>`, `AUTO_SEED=true` *(first boot only)*.
    - Do **not** register `flipped-classroom-dev` in `cron-job.org`.
 3. **GitHub Repository Settings → Environments → `github-pages`**:
