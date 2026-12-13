@@ -24,6 +24,8 @@ erDiagram
         string bio
         string phone
         boolean isActive
+        boolean mustChangePassword
+        date welcomeEmailSentAt
         date createdAt
         date updatedAt
     }
@@ -102,6 +104,8 @@ Implemented in [`server/src/config/db.ts`](../server/src/config/db.ts).
 | `bio` | `String` | Max 500 chars, default `''` | Displayed on lesson detail pages beneath teacher name. |
 | `phone` | `String` | Default `''` | Stored via `PUT /api/auth/profile` (max 20 chars truncated in controller). |
 | `isActive` | `Boolean` | Default `true` | When `false`, both `POST /api/auth/login` and `protect` middleware reject requests. |
+| `mustChangePassword` | `Boolean` | Default `false` | Set to `true` when provisioned or reset via welcome email; cleared automatically on `PUT /api/auth/change-password`. |
+| `welcomeEmailSentAt` | `Date \| null` | Default `null` | Timestamp of the last successful welcome/activation email delivery. |
 | `createdAt`, `updatedAt` | `Date` | Mongoose `timestamps: true` | Auto-managed. |
 
 ---

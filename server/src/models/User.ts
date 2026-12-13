@@ -11,6 +11,8 @@ export interface IUser extends Document {
   bio?: string;
   phone?: string;
   isActive: boolean;
+  mustChangePassword?: boolean;
+  welcomeEmailSentAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -57,6 +59,14 @@ const UserSchema = new Schema<IUser>(
     isActive: {
       type: Boolean,
       default: true,
+    },
+    mustChangePassword: {
+      type: Boolean,
+      default: false,
+    },
+    welcomeEmailSentAt: {
+      type: Date,
+      default: null,
     },
   },
   {

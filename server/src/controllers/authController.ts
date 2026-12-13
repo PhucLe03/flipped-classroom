@@ -97,6 +97,7 @@ export const login = async (
         role: user.role,
         avatar: user.avatar,
         bio: user.bio,
+        mustChangePassword: Boolean(user.mustChangePassword),
       },
     });
   } catch (error) {
@@ -125,6 +126,7 @@ export const getMe = async (
         avatar: req.user.avatar,
         bio: req.user.bio,
         phone: req.user.phone,
+        mustChangePassword: Boolean(req.user.mustChangePassword),
         createdAt: req.user.createdAt,
       },
     });
@@ -258,6 +260,7 @@ export const changePassword = async (
     // 4. Băm mật khẩu mới và lưu vào cơ sở dữ liệu
     const newPasswordHash = await hashPasswordForStorage(newPassword, user.email);
     user.passwordHash = newPasswordHash;
+    user.mustChangePassword = false;
     await user.save();
 
     res.json({
