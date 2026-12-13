@@ -59,9 +59,11 @@ app.use(async (req, res, next) => {
 // Routes
 app.get('/api/health', (req, res) => {
   const db = getDbInfo();
+  const environment = process.env.APP_ENV || process.env.NODE_ENV || 'development';
   res.json({
     status: 'ok',
     service: 'Flipped Classroom API',
+    environment,
     uptime: Math.floor(process.uptime()),
     database: db.connected ? 'connected' : 'disconnected',
     databaseInfo: {

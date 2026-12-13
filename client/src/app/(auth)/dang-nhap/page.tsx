@@ -4,12 +4,13 @@ import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { sanitizeInternalRedirect } from '@/lib/env';
 import { GraduationCap, Lock, Mail, Loader2, AlertCircle } from 'lucide-react';
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectPath = searchParams.get('redirect') || '/tai-lieu';
+  const redirectPath = sanitizeInternalRedirect(searchParams.get('redirect'), '/tai-lieu');
 
   const { login } = useAuth();
   const [email, setEmail] = useState('');

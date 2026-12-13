@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { CommentItem, ApiResponse, User } from '@/types';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
@@ -259,9 +260,9 @@ export const DiscussionSection: React.FC<DiscussionSectionProps> = ({ materialId
       ) : (
         <div className="mb-8 rounded-2xl bg-sky-50 border border-sky-200 p-4 text-center text-sm text-slate-700">
           Vui lòng{' '}
-          <a href="/dang-nhap" className="font-bold text-brand-blue underline">
+          <Link href="/dang-nhap" className="font-bold text-brand-blue underline">
             đăng nhập
-          </a>{' '}
+          </Link>{' '}
           để tham gia đặt câu hỏi và thảo luận bài học.
         </div>
       )}
@@ -509,9 +510,9 @@ export const DiscussionSection: React.FC<DiscussionSectionProps> = ({ materialId
                       </div>
                     ) : (
                       <div className="mt-3 rounded-xl bg-slate-50/80 border border-dashed border-slate-300 p-3 text-center text-xs text-slate-600">
-                        <a href="/dang-nhap" className="font-bold text-brand-blue hover:underline">
+                        <Link href="/dang-nhap" className="font-bold text-brand-blue hover:underline">
                           Đăng nhập
-                        </a>{' '}
+                        </Link>{' '}
                         để tham gia trả lời thảo luận này.
                       </div>
                     )}

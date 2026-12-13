@@ -79,6 +79,33 @@ async function runAvatarResolutionTests() {
     `Truy cập qua subpath giữ nguyên tiền tố chính xác: "${urlSubpath}"`
   );
 
+  // 3.4: Chế độ Developer Mode (/dev/) trên Custom Domain
+  process.env.NEXT_PUBLIC_BASE_PATH = '/dev';
+  (global as any).window = {
+    location: {
+      pathname: '/dev/tai-khoan/',
+      origin: 'https://flippedclassroom.site',
+    },
+  };
+  const urlDevSubpath = getAvatarUrl('fox');
+  assert(
+    urlDevSubpath === '/dev/avatars/fox.svg',
+    `Developer Mode (/dev/) giữ nguyên tiền tố /dev: "${urlDevSubpath}"`
+  );
+
+  // 3.5: Pathname bắt đầu bằng /developers KHÔNG được nhầm là /dev
+  (global as any).window = {
+    location: {
+      pathname: '/developers/',
+      origin: 'https://flippedclassroom.site',
+    },
+  };
+  const urlNonDevPrefix = getAvatarUrl('fox');
+  assert(
+    urlNonDevPrefix === '/avatars/fox.svg',
+    `Pathname /developers/ không bị nhầm với basePath /dev: "${urlNonDevPrefix}"`
+  );
+
   // Khối 4: Kiểm tra trực tiếp URL trên domain thực tế flippedclassroom.site
   console.log('\n--- KHỐI 4: KIỂM THỬ TRỰC TIẾP TRÊN DOMAIN THỰC TẾ ---');
   try {

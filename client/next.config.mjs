@@ -1,11 +1,14 @@
 /** @type {import('next').NextConfig} */
-const isGitHubPages = process.env.GITHUB_PAGES === 'true';
-const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
+const rawBasePath = (process.env.NEXT_PUBLIC_BASE_PATH || '').trim().replace(/\/+$/, '');
+const basePath = rawBasePath
+  ? rawBasePath.startsWith('/')
+    ? rawBasePath
+    : `/${rawBasePath}`
+  : '';
 
 const nextConfig = {
   output: 'export',
-  // basePath: basePath || undefined,
-  // assetPrefix: basePath ? `${basePath}/` : undefined,
+  basePath: basePath || undefined,
   trailingSlash: true,
   reactStrictMode: true,
   images: {

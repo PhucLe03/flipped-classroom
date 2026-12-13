@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, ApiResponse } from '@/types';
 import { api } from '@/lib/api';
 import { hashPasswordClient } from '@/lib/crypto';
+import { AUTH_TOKEN_KEY, AUTH_USER_KEY, withBasePath } from '@/lib/env';
 
 interface AuthContextType {
   user: User | null;
@@ -27,8 +28,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     const initAuth = async () => {
       try {
-        const storedToken = localStorage.getItem('fc_token');
-        const storedUser = localStorage.getItem('fc_user');
+        const storedToken = localStorage.getItem(AUTH_TOKEN_KEY);
+        const storedUser = localStorage.getItem(AUTH_USER_KEY);
 
         if (storedToken && storedUser) {
           setToken(storedToken);
@@ -38,13 +39,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const res = await api.get<ApiResponse<User>>('/auth/me');
           if (res.data && res.data.user) {
             setUser(res.data.user);
-            localStorage.setItem('fc_user', JSON.stringify(res.data.user));
+            localStorage.setItem(AUTH_USER_KEY, JSON.stringify(res.data.user));
           }
         }
       } catch (err) {
         console.warn('[Auth] Session validation failed:', err);
-        localStorage.removeItem('fc_token');
-        localStorage.removeItem('fc_user');
+        localStorage.removeItem(AUTH_TOKEN_KEY);
+        localStorage.removeItem(AUTH_USER_KEY);
         setUser(null);
         setToken(null);
       } finally {
@@ -67,8 +68,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
       if (res.data.success && res.data.token && res.data.user) {
-        localStorage.setItem('fc_token', res.data.token);
-        localStorage.setItem('fc_user', JSON.stringify(res.data.user));
+        localStorage.setItem(AUTH_TOKEN_KEY, res.data.token);
+        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(res.data.user));
         setToken(res.data.token);
         setUser(res.data.user);
         return { success: true };
@@ -93,8 +94,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         role: role || 'student',
       });
       if (res.data.success && res.data.token && res.data.user) {
-        localStorage.setItem('fc_token', res.data.token);
-        localStorage.setItem('fc_user', JSON.stringify(res.data.user));
+        localStorage.setItem(AUTH_TOKEN_KEY, res.data.token);
+        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(res.data.user));
         setToken(res.data.token);
         setUser(res.data.user);
         return { success: true };
@@ -109,11 +110,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
-    localStorage.removeItem('fc_token');
-    localStorage.removeItem('fc_user');
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+    localStorage.removeItem(AUTH_USER_KEY);
     setUser(null);
     setToken(null);
-    window.location.href = '/dang-nhap';
+    window.location.href = withBasePath('/dang-nhap');
   };
 
   const refreshProfile = async () => {
@@ -121,7 +122,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const res = await api.get<ApiResponse<User>>('/auth/me');
       if (res.data && res.data.user) {
         setUser(res.data.user);
-        localStorage.setItem('fc_user', JSON.stringify(res.data.user));
+        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(res.data.user));
       }
     } catch (err) {
       console.error('Failed to refresh profile:', err);
@@ -133,7 +134,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const res = await api.put<ApiResponse>('/auth/profile', data);
       if (res.data.success && res.data.user) {
         setUser(res.data.user);
-        localStorage.setItem('fc_user', JSON.stringify(res.data.user));
+        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(res.data.user));
         return { success: true, message: res.data.message };
       }
       return { success: false, message: res.data.message || 'Cập nhật không thành công' };

@@ -27,6 +27,7 @@ Reference template: [`server/.env.example`](../server/.env.example)
 | `JWT_EXPIRES_IN` | No | *(currently unused)* | Listed in `.env.example`; `authController.ts` currently hardcodes `'7d'`. |
 | `CLIENT_URL` | No | `http://localhost:3000` | Allowed primary frontend origin for CORS. |
 | `NODE_ENV` | No | `development` | Set to `production` for production deployments (`RENDER` and `VERCEL` are also auto-detected). |
+| `APP_ENV` | No | `development` | Logical environment name reported by `GET /api/health` (`production` on `flipped-classroom`, `dev` on `flipped-classroom-dev`). |
 | `AUTO_SEED` | No | Auto (local non-prod only) | `'true'` or `'false'` to override automatic startup seeding. |
 | `ALLOW_MEMORY_DB` | No | `false` | `'true'` forces in-memory MongoDB fallback (tests only). |
 | `ALLOW_DESTRUCTIVE_SEED` | No | `false` | `'true'` overrides remote-DB protection on `seedData(true)` (**dangerous**). |
@@ -38,7 +39,8 @@ Reference template: [`client/.env.local.example`](../client/.env.local.example)
 | Variable | Required | Default | Description |
 | :--- | :---: | :--- | :--- |
 | `NEXT_PUBLIC_API_URL` | Prod: **Yes** | `http://localhost:5000/api` | Backend base URL (`/api` is appended automatically if omitted). |
-| `NEXT_PUBLIC_BASE_PATH` | No | `''` | Optional subpath prefix (e.g., `/flipped-classroom`) used by `getAvatarUrl()`. |
+| `NEXT_PUBLIC_BASE_PATH` | No | `''` | Subpath prefix (`''` for production custom domain, `'/dev'` for Developer Mode). |
+| `NEXT_PUBLIC_APP_ENV` | No | `'production'` | Set `'dev'` to enable Developer Mode (`fc_dev_*` storage namespace, `DevBanner`, `noindex` metadata). |
 | `GITHUB_PAGES` | CI only | — | Set to `'true'` during GitHub Actions build. |
 
 ---
@@ -138,24 +140,22 @@ npx tsx test-avatar-resolution.ts
 
 ### 5.1 Frontend → GitHub Pages ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml))
 
-Triggered on pushes/PRs to `main` or `master`, and manually via `workflow_dispatch`:
-1. Runs `npm ci` and `npm run build` in `./client` with Node.js 22 and `NEXT_PUBLIC_API_URL` from GitHub repository secrets/variables.
-2. Copies `client/public/avatars/*` into `client/out/avatars/`, touches `client/out/.nojekyll`, and fails the build if 0 SVG files are present.
-3. On non-PR builds targeting `main`/`master`, uploads `./client/out` and deploys via `actions/deploy-pages@v4`.
+Triggered on pushes/PRs to `master`, `main`, or `dev`, and manually via `workflow_dispatch`:
+- **Pull Requests (`pr-check`)**: Runs a static export typecheck/build against the PR target (`production` + `''` or `dev` + `'/dev'`) and verifies avatar SVGs without deploying.
+- **Push / Manual Dispatch (`build` + `deploy`)**:
+  1. Checks out `master` and builds Production (`NEXT_PUBLIC_APP_ENV='production'`, `NEXT_PUBLIC_BASE_PATH=''`, `NEXT_PUBLIC_API_URL`) into `./pages-dist/` (including `robots.txt` blocking `/dev/` and 32 avatar SVGs).
+  2. If remote branch `dev` exists, checks out `dev` and builds Developer Mode (`NEXT_PUBLIC_APP_ENV='dev'`, `NEXT_PUBLIC_BASE_PATH='/dev'`, `NEXT_PUBLIC_DEV_API_URL`) into `./pages-dist/dev/`.
+  3. Uploads the combined `./pages-dist/` artifact and deploys to GitHub Pages via `actions/deploy-pages@v4`.
 
 **Required GitHub Environment Variables / Secrets (`github-pages` environment):**
 - `NEXT_PUBLIC_API_URL`: Production backend URL (e.g., `https://flipped-classroom.onrender.com/api`).
-- `NEXT_PUBLIC_BASE_PATH` *(optional)*: Leave empty for a custom domain; set to `/<repo-name>` if serving from a GitHub Pages subpath.
+- `NEXT_PUBLIC_DEV_API_URL`: Developer Mode backend URL (e.g., `https://flipped-classroom-dev.onrender.com/api`).
 
-### 5.2 Backend → Render (Primary) + Keep-Alive
+### 5.2 Backend → Render (`flipped-classroom` + `flipped-classroom-dev`)
 
-1. Configure Render Web Service with root directory `server/`:
-   - **Build Command**: `npm install && npm run build`
-   - **Start Command**: `npm start`
-   - **Environment Variables**: `MONGODB_URI`, `JWT_SECRET`, `PASSWORD_PEPPER`, `CLIENT_URL`, `NODE_ENV=production`.
-2. **Preventing Free-Tier Sleep**:
-   - Primary scheduled pings are configured externally on **cron-job.org** hitting `https://flipped-classroom.onrender.com/api/health` every **10 minutes** (GitHub Actions cron was disabled due to 15–45+ minute runner queue delays).
-   - [`.github/workflows/keep-alive.yml`](../.github/workflows/keep-alive.yml) remains available for manual `workflow_dispatch` wakeups using [`server/scripts/keep-alive.ts`](../server/scripts/keep-alive.ts) (3 retries, 60s timeout per attempt for cold starts).
+1. **Production Service (`flipped-classroom`)**: tracks `master`, root directory `server/`, `NODE_ENV=production`, `APP_ENV=production`, `MONGODB_URI` → `flipped_classroom`.
+2. **Developer Mode Service (`flipped-classroom-dev`)**: tracks `dev`, root directory `server/`, `NODE_ENV=production`, `APP_ENV=dev`, `MONGODB_URI` → `flipped_classroom_dev` (isolated DB on same Atlas cluster), separate `JWT_SECRET` & `PASSWORD_PEPPER`, `CLIENT_URL=https://<your-custom-domain>`.
+3. Build Command: `npm install && npm run build` | Start Command: `npm start`.
 
 ### 5.3 Backend → Vercel Serverless (Alternative)
 

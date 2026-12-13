@@ -15,6 +15,8 @@ Welcome to the technical documentation for **Học Liệu Số**, a Vietnamese-f
 | [Auth & Security](./auth-and-security.md) | Gmail-only login, admin-only account provisioning, 2-layer password hashing flow, JWT lifecycle, RBAC matrix, XSS sanitization, and Super Admin safeguards. |
 | [Setup & Deployment](./setup-and-deployment.md) | Environment variables, local development commands, database seeding, automated test scripts, GitHub Pages CI/CD, Render + `cron-job.org` keep-alive, and Vercel serverless config. |
 | [Code Audit & Backlog](./code-audit.md) | Verified discrepancies against `README.md` / `specification.md`, prioritized security findings (P0), functional/UX bugs (P1), and cleanup items (P2). |
+| [Plan: Developer Mode (`/dev/`)](./developer-mode-plan.md) | Step 1 plan for running a parallel `/dev/` environment on custom-domain GitHub Pages + `flipped-classroom-dev` Render service. |
+| [Plan: User Welcome Email](./implementation-plan.md) | Step 2 plan for Admin user notification/activation emails (Google SMTP, password toggle, resend action, Phase 2 readiness). |
 
 ### Related Project Documents
 

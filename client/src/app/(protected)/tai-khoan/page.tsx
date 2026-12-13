@@ -292,8 +292,8 @@ function ProfileEditor() {
                             loading="lazy"
                             onError={(e) => {
                               const target = e.currentTarget;
-                              if (target.src && target.src.includes('/flipped-classroom/avatars/')) {
-                                target.src = target.src.replace('/flipped-classroom/avatars/', '/avatars/');
+                              if (target.src && /\/(dev|flipped-classroom)\/avatars\//.test(target.src)) {
+                                target.src = target.src.replace(/\/(dev|flipped-classroom)\/avatars\//, '/avatars/');
                               }
                             }}
                           />

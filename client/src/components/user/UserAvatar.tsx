@@ -27,9 +27,9 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({ avatar, name, size = 40,
 
   const handleImageError = (e: React.SyntheticEvent<HTMLImageElement, Event>) => {
     const target = e.currentTarget;
-    // Fallback nếu ảnh tải thất bại do tiền tố subpath (ví dụ trên custom domain)
-    if (target.src && target.src.includes('/flipped-classroom/avatars/')) {
-      target.src = target.src.replace('/flipped-classroom/avatars/', '/avatars/');
+    // Fallback nếu ảnh tải thất bại do tiền tố subpath (ví dụ /dev/avatars/ hoặc /flipped-classroom/avatars/)
+    if (target.src && /\/(dev|flipped-classroom)\/avatars\//.test(target.src)) {
+      target.src = target.src.replace(/\/(dev|flipped-classroom)\/avatars\//, '/avatars/');
       return;
     }
     setImgError(true);

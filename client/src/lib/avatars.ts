@@ -122,14 +122,20 @@ export function getAvatarUrl(value?: string | null): string | null {
   const id = cleanAvatarId(value);
   if (!id) return null;
 
-  let basePath = (process.env.NEXT_PUBLIC_BASE_PATH || '').replace(/\/+$/, '');
+  const rawBasePath = (process.env.NEXT_PUBLIC_BASE_PATH || '').trim().replace(/\/+$/, '');
+  let basePath = rawBasePath
+    ? rawBasePath.startsWith('/')
+      ? rawBasePath
+      : `/${rawBasePath}`
+    : '';
 
   // Nếu đang chạy trên trình duyệt (client-side):
-  // Nếu basePath được cấu hình (ví dụ '/flipped-classroom') nhưng pathname thực tế
-  // không bắt đầu bằng basePath (ví dụ truy cập qua Custom Domain hoặc localhost),
+  // Nếu basePath được cấu hình (ví dụ '/dev' hoặc '/flipped-classroom') nhưng pathname thực tế
+  // không nằm trong basePath đó (ví dụ truy cập ở Custom Domain gốc hoặc localhost),
   // tự động bỏ basePath để tải trực tiếp từ root `/avatars/<id>.svg`.
   if (typeof window !== 'undefined' && basePath) {
-    if (!window.location.pathname.startsWith(basePath)) {
+    const pathname = window.location.pathname;
+    if (pathname !== basePath && !pathname.startsWith(`${basePath}/`)) {
       basePath = '';
     }
   }

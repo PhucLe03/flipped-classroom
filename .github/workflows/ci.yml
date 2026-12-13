@@ -1,10 +1,10 @@
-name: Deploy Frontend to GitHub Pages
+name: Deploy Frontend to GitHub Pages (Prod + Dev)
 
 on:
   push:
-    branches: [ master, main ]
+    branches: [ master, main, dev ]
   pull_request:
-    branches: [ master, main ]
+    branches: [ master, main, dev ]
   workflow_dispatch:
 
 permissions:
@@ -17,10 +17,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: Frontend Build & Typecheck
+  pr-check:
+    name: PR Frontend Build & Typecheck
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    environment: github-pages
     steps:
       - uses: actions/checkout@v4
 
@@ -35,46 +35,152 @@ jobs:
         working-directory: ./client
         run: npm ci
 
-      - name: Build & Export Static Site
+      - name: Build PR Target Static Export
         working-directory: ./client
         env:
           GITHUB_PAGES: 'true'
-          NEXT_PUBLIC_BASE_PATH: ${{ secrets.NEXT_PUBLIC_BASE_PATH || vars.NEXT_PUBLIC_BASE_PATH || '' }}
-          NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL || vars.NEXT_PUBLIC_API_URL }}
-        run: |
-          if [ -z "$NEXT_PUBLIC_API_URL" ]; then
-            echo "::warning title=Missing API URL::NEXT_PUBLIC_API_URL is empty! Next.js will fallback to localhost:5000."
-          else
-            echo "NEXT_PUBLIC_API_URL is configured."
-          fi
-          npm run build
+          NEXT_PUBLIC_APP_ENV: ${{ github.base_ref == 'dev' && 'dev' || 'production' }}
+          NEXT_PUBLIC_BASE_PATH: ${{ github.base_ref == 'dev' && '/dev' || '' }}
+          NEXT_PUBLIC_API_URL: ${{ github.base_ref == 'dev' && (secrets.NEXT_PUBLIC_DEV_API_URL || vars.NEXT_PUBLIC_DEV_API_URL || 'https://flipped-classroom-dev.onrender.com/api') || (secrets.NEXT_PUBLIC_API_URL || vars.NEXT_PUBLIC_API_URL || 'https://flipped-classroom.onrender.com/api') }}
+        run: npm run build
 
-      - name: Verify & Ensure Public Avatar Assets in Static Export
+      - name: Verify Public Avatar Assets
         working-directory: ./client
         run: |
-          echo "Ensuring public/avatars assets are copied to out/avatars..."
           mkdir -p out/avatars
           cp -r public/avatars/* out/avatars/
-          touch out/.nojekyll
-          
           AVATAR_COUNT=$(ls -1 out/avatars/*.svg 2>/dev/null | wc -l)
-          echo "Successfully verified $AVATAR_COUNT SVG avatars in client/out/avatars/"
+          echo "Verified $AVATAR_COUNT SVG avatars in client/out/avatars/"
           if [ "$AVATAR_COUNT" -eq 0 ]; then
             echo "::error title=Avatar Assets Missing::No avatar SVGs found in client/out/avatars/"
             exit 1
           fi
 
+  build:
+    name: Build Combined Pages Artifact (Prod / + Dev /dev/)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - name: Checkout Metadata to Inspect Branches
+        uses: actions/checkout@v4
+        with:
+          path: repo-meta
+          fetch-depth: 1
+          sparse-checkout: .github
+
+      - name: Detect Production & Dev Branches
+        id: branches
+        run: |
+          PROD_BRANCH="${{ github.event.repository.default_branch || 'master' }}"
+          echo "prod_branch=$PROD_BRANCH" >> "$GITHUB_OUTPUT"
+
+          if git -C repo-meta ls-remote --exit-code --heads origin dev >/dev/null 2>&1; then
+            echo "has_dev=true" >> "$GITHUB_OUTPUT"
+            echo "Detected remote 'dev' branch — will build Developer Mode at /dev/."
+          else
+            echo "has_dev=false" >> "$GITHUB_OUTPUT"
+            echo "No remote 'dev' branch found — deploying Production (/) only."
+          fi
+
+      - name: Checkout Production Branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.branches.outputs.prod_branch }}
+          path: prod-src
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: prod-src/client/package-lock.json
+
+      - name: Install Production Frontend Dependencies
+        working-directory: ./prod-src/client
+        run: npm ci
+
+      - name: Build Production Static Export (/)
+        working-directory: ./prod-src/client
+        env:
+          GITHUB_PAGES: 'true'
+          NEXT_PUBLIC_APP_ENV: 'production'
+          NEXT_PUBLIC_BASE_PATH: ''
+          NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL || vars.NEXT_PUBLIC_API_URL }}
+        run: |
+          if [ -z "$NEXT_PUBLIC_API_URL" ]; then
+            echo "::warning title=Missing Prod API URL::NEXT_PUBLIC_API_URL is empty! Next.js will fallback to localhost:5000."
+          else
+            echo "Production NEXT_PUBLIC_API_URL is configured."
+          fi
+          npm run build
+
+      - name: Assemble Production Output & Verify Avatars
+        run: |
+          mkdir -p prod-src/client/out/avatars
+          cp -r prod-src/client/public/avatars/* prod-src/client/out/avatars/
+          AVATAR_COUNT=$(ls -1 prod-src/client/out/avatars/*.svg 2>/dev/null | wc -l)
+          echo "Verified $AVATAR_COUNT Production SVG avatars."
+          if [ "$AVATAR_COUNT" -eq 0 ]; then
+            echo "::error title=Prod Avatar Assets Missing::No avatar SVGs found in prod-src/client/out/avatars/"
+            exit 1
+          fi
+
+          rm -rf pages-dist
+          mkdir -p pages-dist
+          cp -r prod-src/client/out/. pages-dist/
+          touch pages-dist/.nojekyll
+
+      - name: Checkout Dev Branch
+        if: steps.branches.outputs.has_dev == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+          path: dev-src
+
+      - name: Install Dev Frontend Dependencies
+        if: steps.branches.outputs.has_dev == 'true'
+        working-directory: ./dev-src/client
+        run: npm ci
+
+      - name: Build Developer Mode Static Export (/dev/)
+        if: steps.branches.outputs.has_dev == 'true'
+        working-directory: ./dev-src/client
+        env:
+          GITHUB_PAGES: 'true'
+          NEXT_PUBLIC_APP_ENV: 'dev'
+          NEXT_PUBLIC_BASE_PATH: '/dev'
+          NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_DEV_API_URL || vars.NEXT_PUBLIC_DEV_API_URL || 'https://flipped-classroom-dev.onrender.com/api' }}
+        run: |
+          echo "Building Developer Mode (/dev) targeting API: $NEXT_PUBLIC_API_URL"
+          npm run build
+
+      - name: Assemble Developer Mode Output into /dev/ & Verify Avatars
+        if: steps.branches.outputs.has_dev == 'true'
+        run: |
+          mkdir -p dev-src/client/out/avatars
+          cp -r dev-src/client/public/avatars/* dev-src/client/out/avatars/
+          AVATAR_COUNT=$(ls -1 dev-src/client/out/avatars/*.svg 2>/dev/null | wc -l)
+          echo "Verified $AVATAR_COUNT Dev SVG avatars."
+          if [ "$AVATAR_COUNT" -eq 0 ]; then
+            echo "::error title=Dev Avatar Assets Missing::No avatar SVGs found in dev-src/client/out/avatars/"
+            exit 1
+          fi
+
+          rm -rf pages-dist/dev
+          mkdir -p pages-dist/dev
+          cp -r dev-src/client/out/. pages-dist/dev/
+
       - name: Upload GitHub Pages Artifact
-        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./client/out
+          path: ./pages-dist
 
   deploy:
-    name: Deploy Frontend to GitHub Pages
+    name: Deploy Combined Site to GitHub Pages
     needs: build
     runs-on: ubuntu-latest
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
+    if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
