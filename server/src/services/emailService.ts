@@ -49,8 +49,91 @@ function formatFromAddress(fallbackEmail: string): string {
   return `"${safeName}" <${fromEmail}>`;
 }
 
+async function sendViaResend(payload: EmailPayload): Promise<EmailDeliveryResult> {
+  const apiKey = (process.env.RESEND_API_KEY || process.env.EMAIL_API_KEY || '').trim();
+  if (!apiKey) {
+    return {
+      attempted: true,
+      sent: false,
+      provider: 'resend',
+      error: 'Chưa cấu hình RESEND_API_KEY trên máy chủ.',
+    };
+  }
+
+  const fromEmail = (process.env.EMAIL_FROM || '').trim();
+  if (!fromEmail) {
+    return {
+      attempted: true,
+      sent: false,
+      provider: 'resend',
+      error: 'Chưa cấu hình EMAIL_FROM cho Resend (ví dụ: noreply@flippedclassroom.site).',
+    };
+  }
+
+  const from = formatFromAddress(fromEmail);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from,
+        to: [payload.to],
+        subject: payload.subject,
+        html: payload.html,
+        text: payload.text,
+      }),
+      signal: controller.signal,
+    });
+
+    const body: any = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      const errMsg = body?.message || body?.error || `Resend API trả về HTTP ${res.status}`;
+      console.error('[EmailService] Resend API failed:', errMsg);
+      return {
+        attempted: true,
+        sent: false,
+        provider: 'resend',
+        error: errMsg,
+      };
+    }
+
+    return {
+      attempted: true,
+      sent: true,
+      provider: 'resend',
+      messageId: body?.id,
+      error: null,
+    };
+  } catch (err: any) {
+    const errMsg =
+      err?.name === 'AbortError'
+        ? 'Kết nối Resend API quá hạn (timeout 10s).'
+        : err?.message || 'Không thể kết nối Resend API';
+    console.error('[EmailService] Resend request error:', errMsg);
+    return {
+      attempted: true,
+      sent: false,
+      provider: 'resend',
+      error: errMsg,
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 /**
- * Send transactional email via configured provider ('smtp' for Google SMTP, or 'console' for local dev/tests).
+ * Send transactional email via configured provider:
+ * - 'resend'  : Resend HTTP API over HTTPS port 443 (recommended for Render / Vercel)
+ * - 'smtp'    : SMTP via Nodemailer (e.g. Google SMTP on local / paid VPS)
+ * - 'console' : Local dev & automated test capture (default)
+ *
  * Never throws unhandled exceptions — always returns a structured EmailDeliveryResult.
  */
 export async function sendEmail(payload: EmailPayload): Promise<EmailDeliveryResult> {
@@ -65,6 +148,10 @@ export async function sendEmail(payload: EmailPayload): Promise<EmailDeliveryRes
     };
   }
 
+  if (provider === 'resend') {
+    return sendViaResend(payload);
+  }
+
   if (provider === 'smtp') {
     const smtpUser = (process.env.SMTP_USER || '').trim();
     const smtpPass = (process.env.SMTP_PASS || '').trim();
@@ -74,7 +161,7 @@ export async function sendEmail(payload: EmailPayload): Promise<EmailDeliveryRes
         attempted: true,
         sent: false,
         provider: 'smtp',
-        error: 'Chưa cấu hình SMTP_USER hoặc SMTP_PASS cho Google SMTP trên máy chủ.',
+        error: 'Chưa cấu hình SMTP_USER hoặc SMTP_PASS cho SMTP trên máy chủ.',
       };
     }
 
@@ -117,8 +204,8 @@ export async function sendEmail(payload: EmailPayload): Promise<EmailDeliveryRes
         error: null,
       };
     } catch (err: any) {
-      const errMsg = err?.message || 'Không thể kết nối máy chủ Google SMTP';
-      console.error('[EmailService] Google SMTP send failed:', errMsg);
+      const errMsg = err?.message || 'Không thể kết nối máy chủ SMTP';
+      console.error('[EmailService] SMTP send failed:', errMsg);
       return {
         attempted: true,
         sent: false,

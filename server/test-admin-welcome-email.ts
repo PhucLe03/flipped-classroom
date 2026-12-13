@@ -7,14 +7,13 @@ process.env.APP_URL = 'https://flippedclassroom.site/dev';
 
 import http from 'http';
 import jwt from 'jsonwebtoken';
-import app from './src/index';
 import { connectDB } from './src/config/db';
 import { seedData } from './src/seeder';
 import { User } from './src/models/User';
 import { computeClientHashOnServer } from './src/utils/crypto';
 import { generateInitialPassword } from './src/utils/passwordGenerator';
 import { renderWelcomeEmail } from './src/templates/welcomeEmail';
-import { getCapturedEmails, clearCapturedEmails } from './src/services/emailService';
+import { getCapturedEmails, clearCapturedEmails, sendEmail } from './src/services/emailService';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'flipped_classroom_secret_jwt_key_2026_super_secure';
 
@@ -83,6 +82,9 @@ async function runWelcomeEmailTests() {
 
   const adminToken = createToken(admin!._id);
   const teacherToken = createToken(teacher!._id);
+
+  // Dynamic import after process.env.VERCEL = '1' so standalone port 5000 does not bind during tests
+  const { default: app } = await import('./src/index');
 
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, () => resolve()));
@@ -317,6 +319,89 @@ async function runWelcomeEmailTests() {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
     assert(resendLocked.status === 400, 'Chặn resend-welcome cho tài khoản đang bị khóa (400)');
+
+    // --- KHỐI 7: KIỂM THỬ TRANSPORT RESEND HTTP API (MOCK FETCH) ---
+    console.log('\n--- KHỐI 7: RESEND HTTP API TRANSPORT (PORT 443) ---');
+    const prevProvider = process.env.EMAIL_PROVIDER;
+    const prevKey = process.env.RESEND_API_KEY;
+    const prevFrom = process.env.EMAIL_FROM;
+    const originalFetch = global.fetch;
+
+    try {
+      process.env.EMAIL_PROVIDER = 'resend';
+      delete process.env.RESEND_API_KEY;
+      delete process.env.EMAIL_API_KEY;
+      const missingKeyRes = await sendEmail({
+        to: 'test@gmail.com',
+        subject: 'Test',
+        html: '<p>Hi</p>',
+        text: 'Hi',
+      });
+      assert(missingKeyRes.sent === false && missingKeyRes.provider === 'resend', 'Resend báo lỗi rõ ràng khi thiếu RESEND_API_KEY');
+
+      process.env.RESEND_API_KEY = 're_test_key_123';
+      delete process.env.EMAIL_FROM;
+      const missingFromRes = await sendEmail({
+        to: 'test@gmail.com',
+        subject: 'Test',
+        html: '<p>Hi</p>',
+        text: 'Hi',
+      });
+      assert(missingFromRes.sent === false && !!missingFromRes.error?.includes('EMAIL_FROM'), 'Resend báo lỗi rõ ràng khi thiếu EMAIL_FROM');
+
+      process.env.EMAIL_FROM = 'noreply@flippedclassroom.site';
+      let capturedFetchUrl = '';
+      let capturedAuthHeader = '';
+      let capturedReqBody: any = null;
+
+      (global as any).fetch = async (url: any, init: any) => {
+        capturedFetchUrl = String(url);
+        capturedAuthHeader = init?.headers?.Authorization || '';
+        capturedReqBody = JSON.parse(init?.body || '{}');
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ id: 'resend_msg_abc123' }),
+        };
+      };
+
+      const resendOk = await sendEmail({
+        to: 'student@gmail.com',
+        subject: 'Welcome',
+        html: '<p>Hello</p>',
+        text: 'Hello',
+      });
+      assert(resendOk.sent === true && resendOk.messageId === 'resend_msg_abc123', 'Resend gửi thành công và trả về messageId');
+      assert(capturedFetchUrl === 'https://api.resend.com/emails', 'Gọi đúng endpoint https://api.resend.com/emails');
+      assert(capturedAuthHeader === 'Bearer re_test_key_123', 'Truyền đúng Bearer RESEND_API_KEY header');
+      assert(
+        Array.isArray(capturedReqBody?.to) &&
+          capturedReqBody.to[0] === 'student@gmail.com' &&
+          capturedReqBody.from.includes('noreply@flippedclassroom.site'),
+        'Payload Resend chứa đúng from, to, subject, html, text'
+      );
+
+      (global as any).fetch = async () => ({
+        ok: false,
+        status: 403,
+        json: async () => ({ message: 'Domain not verified' }),
+      });
+
+      const resendErr = await sendEmail({
+        to: 'student@gmail.com',
+        subject: 'Welcome',
+        html: '<p>Hello</p>',
+        text: 'Hello',
+      });
+      assert(resendErr.sent === false && resendErr.error === 'Domain not verified', 'Resend xử lý lỗi HTTP 4xx mềm dẻo không crash');
+    } finally {
+      global.fetch = originalFetch;
+      process.env.EMAIL_PROVIDER = prevProvider;
+      if (prevKey !== undefined) process.env.RESEND_API_KEY = prevKey;
+      else delete process.env.RESEND_API_KEY;
+      if (prevFrom !== undefined) process.env.EMAIL_FROM = prevFrom;
+      else delete process.env.EMAIL_FROM;
+    }
   } finally {
     await User.deleteMany({ email: { $in: TEST_EMAILS } });
     server.close();

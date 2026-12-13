@@ -32,14 +32,11 @@ Reference template: [`server/.env.example`](../server/.env.example)
 | `ALLOW_MEMORY_DB` | No | `false` | `'true'` forces in-memory MongoDB fallback (tests only). |
 | `ALLOW_DESTRUCTIVE_SEED` | No | `false` | `'true'` overrides remote-DB protection on `seedData(true)` (**dangerous**). |
 | `APP_URL` | Prod/Dev: **Yes** | `CLIENT_URL` or `http://localhost:3000` | Frontend URL used in welcome email links (e.g., `https://flippedclassroom.site` on prod, `https://flippedclassroom.site/dev` on dev). |
-| `EMAIL_PROVIDER` | No | `console` | `'smtp'` (Google SMTP via Nodemailer) or `'console'` (local dev/tests). |
-| `SMTP_HOST` | No | `smtp.gmail.com` | SMTP server host. |
-| `SMTP_PORT` | No | `465` | `465` (SSL) or `587` (STARTTLS). |
-| `SMTP_SECURE` | No | `true` (for 465) | `'true'` for SSL (`465`), `'false'` for STARTTLS (`587`). |
-| `SMTP_USER` | When `smtp` | — | Sender Gmail address (with 2-Step Verification enabled). |
-| `SMTP_PASS` | When `smtp` | — | 16-character Google App Password for `SMTP_USER`. |
+| `EMAIL_PROVIDER` | No | `console` | `'resend'` (HTTPS port 443, recommended for Render), `'smtp'` (local/VPS only), or `'console'` (local dev/tests). |
+| `RESEND_API_KEY` | When `resend` | — | Resend API key (`re_...`) from [resend.com](https://resend.com). |
+| `EMAIL_FROM` | When `resend` | `SMTP_USER` | Verified sender address on your domain (e.g., `noreply@flippedclassroom.site`). |
 | `EMAIL_FROM_NAME` | No | `Học Liệu Số - Flipped Classroom` | Sender display name in welcome emails. |
-| `EMAIL_FROM` | No | `SMTP_USER` | Optional explicit sender email address. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` | When `smtp` | `smtp.gmail.com` / `465` / `true` | Optional SMTP settings (note: Render Free Tier blocks outbound SMTP ports 25/465/587). |
 
 ### Frontend (`client/.env.local`)
 

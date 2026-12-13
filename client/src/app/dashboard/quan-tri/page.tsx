@@ -1532,7 +1532,7 @@ export default function AdminDashboardPage() {
                           Gửi email thông báo &amp; hướng dẫn đăng nhập
                         </span>
                         <span className="block text-[11px] text-slate-600 mt-0.5">
-                          Hệ thống tự động gửi email chứa họ tên, Gmail, mật khẩu khởi tạo và liên kết đăng nhập qua Google SMTP.
+                          Hệ thống tự động gửi email chứa họ tên, Gmail, mật khẩu khởi tạo và liên kết đăng nhập tới hộp thư người dùng.
                         </span>
                       </div>
                     </label>
