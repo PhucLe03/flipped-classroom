@@ -1,5 +1,4 @@
 export type UserRole = 'student' | 'teacher' | 'admin';
-export type UserActivationStatus = 'pending' | 'active';
 
 export interface User {
   id: string;
@@ -11,10 +10,6 @@ export interface User {
   bio?: string;
   phone?: string;
   isActive?: boolean;
-  activationStatus?: UserActivationStatus;
-  activatedAt?: string | null;
-  mustChangePassword?: boolean;
-  welcomeEmailSentAt?: string | null;
   createdAt?: string;
 }
 
@@ -79,22 +74,12 @@ export interface CommentItem {
   replies?: CommentItem[];
 }
 
-export interface EmailDeliveryResult {
-  attempted: boolean;
-  sent: boolean;
-  provider?: string;
-  messageId?: string;
-  error?: string | null;
-}
-
 export interface ApiResponse<T = any> {
   success: boolean;
   message?: string;
   data?: T;
   token?: string;
   user?: User;
-  emailDelivery?: EmailDeliveryResult;
-  generatedPassword?: string;
   totalRoot?: number;
   totalComments?: number;
   pagination?: {

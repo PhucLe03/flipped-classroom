@@ -23,7 +23,7 @@ All user-facing routes use Vietnamese slugs. Route groups `(public)`, `(auth)`, 
 | `/dashboard/giao-vien/tao-tai-lieu` | [`src/app/dashboard/giao-vien/tao-tai-lieu/page.tsx`](../client/src/app/dashboard/giao-vien/tao-tai-lieu/page.tsx) | `teacher`, `admin` | New study-material authoring form combining metadata fields and `BlockManager`. |
 | `/dashboard/giao-vien/chinh-sua` | [`src/app/dashboard/giao-vien/chinh-sua/page.tsx`](../client/src/app/dashboard/giao-vien/chinh-sua/page.tsx) | `teacher`, `admin` | Static-export edit entrypoint using `?id=<objectId>` → renders `EditMaterialClient`. |
 | `/dashboard/giao-vien/chinh-sua/[id]` | [`src/app/dashboard/giao-vien/chinh-sua/[id]/page.tsx`](../client/src/app/dashboard/giao-vien/chinh-sua/%5Bid%5D/page.tsx) | `teacher`, `admin` | Dynamic edit wrapper (`generateStaticParams` emits `sample` only) → renders [`EditMaterialClient.tsx`](../client/src/app/dashboard/giao-vien/chinh-sua/%5Bid%5D/EditMaterialClient.tsx). |
-| `/dashboard/quan-tri` | [`src/app/dashboard/quan-tri/page.tsx`](../client/src/app/dashboard/quan-tri/page.tsx) | `admin` | Admin dashboard: platform KPIs + 3 tabs (**Users** with role sub-tabs, pagination, create modal with password toggle + welcome email delivery, always-available resend-email row action, copyable failure fallback card, edit modal; **Categories** create/delete; **Materials** overview & delete). |
+| `/dashboard/quan-tri` | [`src/app/dashboard/quan-tri/page.tsx`](../client/src/app/dashboard/quan-tri/page.tsx) | `admin` | Admin dashboard: platform KPIs + 3 tabs (**Users** with role sub-tabs, pagination, create/edit modals; **Categories** create/delete; **Materials** overview & delete). |
 
 ---
 

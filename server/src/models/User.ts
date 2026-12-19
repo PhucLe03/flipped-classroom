@@ -1,7 +1,6 @@
 import mongoose, { Document, Schema, Model } from 'mongoose';
 
 export type UserRole = 'student' | 'teacher' | 'admin';
-export type UserActivationStatus = 'pending' | 'active';
 
 export interface IUser extends Document {
   fullName: string;
@@ -12,10 +11,6 @@ export interface IUser extends Document {
   bio?: string;
   phone?: string;
   isActive: boolean;
-  activationStatus?: UserActivationStatus;
-  activatedAt?: Date | null;
-  mustChangePassword?: boolean;
-  welcomeEmailSentAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -62,23 +57,6 @@ const UserSchema = new Schema<IUser>(
     isActive: {
       type: Boolean,
       default: true,
-    },
-    activationStatus: {
-      type: String,
-      enum: ['pending', 'active'],
-      default: 'active',
-    },
-    activatedAt: {
-      type: Date,
-      default: null,
-    },
-    mustChangePassword: {
-      type: Boolean,
-      default: false,
-    },
-    welcomeEmailSentAt: {
-      type: Date,
-      default: null,
     },
   },
   {

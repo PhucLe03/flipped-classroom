@@ -10,8 +10,7 @@
     "seed": "tsx src/seeder.ts",
     "keep-alive": "tsx scripts/keep-alive.ts",
     "test:comments": "tsx test-comments.ts",
-    "test:admin-edit": "tsx test-admin-edit-user.ts",
-    "test:welcome-email": "tsx test-admin-welcome-email.ts"
+    "test:admin-edit": "tsx test-admin-edit-user.ts"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -22,7 +21,6 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.4.0",
     "morgan": "^1.10.0",
-    "nodemailer": "^10.6.6",
     "sanitize-html": "^2.13.0",
     "zod": "^3.23.8"
   },
@@ -33,7 +31,6 @@
     "@types/jsonwebtoken": "^9.0.6",
     "@types/morgan": "^1.9.9",
     "@types/node": "^20.14.0",
-    "@types/nodemailer": "^8.0.2",
     "@types/sanitize-html": "^2.11.0",
     "mongodb-memory-server": "^11.3.0",
     "rimraf": "^5.0.7",

@@ -17,21 +17,15 @@ export const ensureSuperAdmin = async (): Promise<void> => {
   const existingAdmin = await User.findOne({ email: 'hailua112003@gmail.com' });
   if (!existingAdmin) {
     const adminPasswordHash = await hashPasswordForStorage('Admin@123456', 'hailua112003@gmail.com');
-    await User.findOneAndUpdate(
-      { email: 'hailua112003@gmail.com' },
-      {
-        $setOnInsert: {
-          fullName: 'Quản Trị Viên (Super Admin)',
-          email: 'hailua112003@gmail.com',
-          passwordHash: adminPasswordHash,
-          role: 'admin',
-          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
-          bio: 'Quản trị viên tối cao nền tảng Học Liệu Số Flipped Classroom',
-          isActive: true,
-        },
-      },
-      { upsert: true, new: true }
-    );
+    await User.create({
+      fullName: 'Quản Trị Viên (Super Admin)',
+      email: 'hailua112003@gmail.com',
+      passwordHash: adminPasswordHash,
+      role: 'admin',
+      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+      bio: 'Quản trị viên tối cao nền tảng Học Liệu Số Flipped Classroom',
+      isActive: true,
+    });
     console.log('[Seeder] Super Admin hailua112003@gmail.com created successfully.');
   }
 };

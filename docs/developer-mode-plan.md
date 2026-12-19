@@ -140,7 +140,6 @@ Disallow: /dev/
    - **Environment Variables**: `NODE_ENV=production`, `APP_ENV=dev`, `MONGODB_URI=.../flipped_classroom_dev`, unique `JWT_SECRET` & `PASSWORD_PEPPER`, `CLIENT_URL=https://<your-custom-domain>`, `AUTO_SEED=true` *(first boot only)*.
    - Do **not** register `flipped-classroom-dev` in `cron-job.org`.
 3. **GitHub Repository Settings → Environments → `github-pages`**:
-   - **Deployment branches and tags**: Add branch rule for **`dev`** alongside **`master`** so pushes to `dev` are permitted to deploy.
    - Keep `NEXT_PUBLIC_API_URL` = `https://flipped-classroom.onrender.com/api`
    - Add `NEXT_PUBLIC_DEV_API_URL` = `https://flipped-classroom-dev.onrender.com/api`
 

@@ -28,12 +28,6 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  Send,
-  Copy,
-  Check,
-  AlertTriangle,
-  RefreshCw,
-  Sparkles,
 } from 'lucide-react';
 
 function getPaginationItems(current: number, total: number): (number | '...')[] {
@@ -92,17 +86,6 @@ export default function AdminDashboardPage() {
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserPassword, setNewUserPassword] = useState('');
   const [newUserRole, setNewUserRole] = useState<'student' | 'teacher' | 'admin'>('student');
-  const [sendWelcomeEmail, setSendWelcomeEmail] = useState<boolean>(true);
-  const [autoGeneratePassword, setAutoGeneratePassword] = useState<boolean>(true);
-  const [resendingUserId, setResendingUserId] = useState<string | null>(null);
-  const [emailFallbackNotice, setEmailFallbackNotice] = useState<{
-    userId: string;
-    fullName: string;
-    email: string;
-    error: string | null;
-    generatedPassword?: string;
-  } | null>(null);
-  const [copiedFallbackPwd, setCopiedFallbackPwd] = useState(false);
   const [userError, setUserError] = useState('');
   const [userSuccess, setUserSuccess] = useState('');
 
@@ -314,35 +297,13 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleOpenAddUserModal = () => {
-    setNewUserName('');
-    setNewUserEmail('');
-    setNewUserPassword('');
-    setNewUserRole(userRoleSubTab);
-    setSendWelcomeEmail(true);
-    setAutoGeneratePassword(true);
-    setUserError('');
-    setShowAddUserModal(true);
-  };
-
-  const handleCopyFallbackPassword = async (pwd: string) => {
-    try {
-      await navigator.clipboard.writeText(pwd);
-      setCopiedFallbackPwd(true);
-      setTimeout(() => setCopiedFallbackPwd(false), 2500);
-    } catch {
-      window.prompt('Sao chép mật khẩu khởi tạo tạm thời:', pwd);
-    }
-  };
-
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setUserError('');
     setUserSuccess('');
-    setEmailFallbackNotice(null);
 
-    if (!newUserName.trim() || !newUserEmail.trim()) {
-      setUserError('Vui lòng điền đầy đủ họ tên và địa chỉ Gmail');
+    if (!newUserName.trim() || !newUserEmail.trim() || !newUserPassword) {
+      setUserError('Vui lòng điền đầy đủ họ tên, Gmail và mật khẩu khởi tạo');
       return;
     }
 
@@ -352,74 +313,31 @@ export default function AdminDashboardPage() {
       return;
     }
 
-    if (!autoGeneratePassword) {
-      if (!newUserPassword) {
-        setUserError('Vui lòng nhập mật khẩu khởi tạo hoặc bật chế độ tự động tạo mật khẩu');
-        return;
-      }
-      if (newUserPassword.length < 6) {
-        setUserError('Mật khẩu khởi tạo phải có ít nhất 6 ký tự');
-        return;
-      }
+    if (newUserPassword.length < 6) {
+      setUserError('Mật khẩu khởi tạo phải có ít nhất 6 ký tự');
+      return;
     }
 
     setActionLoading('create-user');
     try {
-      const payload: Record<string, any> = {
+      // Băm mật khẩu phía client với email salt
+      const clientHash = await hashPasswordClient(newUserPassword, cleanEmail);
+
+      const res = await api.post<ApiResponse>('/admin/users', {
         fullName: newUserName.trim(),
         email: cleanEmail,
+        password: clientHash,
         role: newUserRole,
-        sendEmail: sendWelcomeEmail,
-        autoGeneratePassword,
-      };
-
-      if (!autoGeneratePassword) {
-        // Khi gửi email, gửi mật khẩu khởi tạo qua HTTPS để server vừa băm vừa gửi email.
-        // Khi không gửi email, giữ cơ chế băm SHA-256 phía client.
-        payload.password = sendWelcomeEmail
-          ? newUserPassword
-          : await hashPasswordClient(newUserPassword, cleanEmail);
-      }
-
-      const res = await api.post<ApiResponse<User>>('/admin/users', payload);
+      });
 
       if (res.data.success) {
-        const createdUser = res.data.data;
-        const createdId = createdUser?.id || (createdUser as any)?._id || '';
-        const delivery = res.data.emailDelivery;
-        const generatedPwd = res.data.generatedPassword;
-
-        if (delivery?.attempted && !delivery.sent) {
-          setEmailFallbackNotice({
-            userId: createdId,
-            fullName: newUserName.trim(),
-            email: cleanEmail,
-            error: delivery.error || 'Không thể kết nối máy chủ email.',
-            generatedPassword: generatedPwd,
-          });
-        } else {
-          if (!delivery?.attempted && generatedPwd) {
-            setEmailFallbackNotice({
-              userId: createdId,
-              fullName: newUserName.trim(),
-              email: cleanEmail,
-              error: null,
-              generatedPassword: generatedPwd,
-            });
-          }
-          setUserSuccess(
-            res.data.message || `Đã tạo thành công tài khoản cho ${newUserName.trim()} (${cleanEmail})`
-          );
-          setTimeout(() => setUserSuccess(''), 6000);
-        }
-
+        setUserSuccess(`Đã tạo thành công tài khoản cho ${newUserName} (${cleanEmail})`);
         setNewUserName('');
         setNewUserEmail('');
         setNewUserPassword('');
-        setSendWelcomeEmail(true);
-        setAutoGeneratePassword(true);
         setShowAddUserModal(false);
         setUserError('');
+        setTimeout(() => setUserSuccess(''), 4000);
         await fetchStats();
         if (newUserRole === userRoleSubTab) {
           await fetchUsers(userRoleSubTab, currentPage, pageSize);
@@ -434,58 +352,6 @@ export default function AdminDashboardPage() {
       setUserError(err.response?.data?.message || 'Có lỗi xảy ra khi tạo tài khoản');
     } finally {
       setActionLoading(null);
-    }
-  };
-
-  const handleResendWelcomeEmail = async (
-    userId: string,
-    email: string,
-    name: string,
-    skipConfirm = false
-  ) => {
-    if (email === 'hailua112003@gmail.com') {
-      alert('Không thể đặt lại mật khẩu và gửi lại email cho tài khoản Quản trị viên tối cao.');
-      return;
-    }
-
-    if (
-      !skipConfirm &&
-      !window.confirm(
-        `Hệ thống sẽ tạo mật khẩu khởi tạo mới cho "${name}" (${email}) và gửi email hướng dẫn đăng nhập.\nMật khẩu hiện tại của người dùng sẽ bị thay thế. Bạn có muốn tiếp tục?`
-      )
-    ) {
-      return;
-    }
-
-    setResendingUserId(userId);
-    setUserError('');
-    setUserSuccess('');
-    try {
-      const res = await api.post<ApiResponse<User>>(`/admin/users/${userId}/resend-welcome`);
-      const delivery = res.data.emailDelivery;
-      const generatedPwd = res.data.generatedPassword;
-
-      if (delivery?.sent) {
-        setEmailFallbackNotice(null);
-        setUserSuccess(
-          res.data.message || `Đã gửi lại email hướng dẫn đăng nhập đến ${email}`
-        );
-        setTimeout(() => setUserSuccess(''), 6000);
-      } else {
-        setEmailFallbackNotice({
-          userId,
-          fullName: name,
-          email,
-          error: delivery?.error || 'Không thể gửi email vào lúc này.',
-          generatedPassword: generatedPwd,
-        });
-      }
-
-      await fetchUsers(userRoleSubTab, currentPage, pageSize);
-    } catch (err: any) {
-      setUserError(err.response?.data?.message || 'Có lỗi xảy ra khi gửi lại email đăng nhập');
-    } finally {
-      setResendingUserId(null);
     }
   };
 
@@ -673,7 +539,14 @@ export default function AdminDashboardPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={handleOpenAddUserModal}
+                  onClick={() => {
+                    setNewUserName('');
+                    setNewUserEmail('');
+                    setNewUserPassword('');
+                    setNewUserRole(userRoleSubTab);
+                    setUserError('');
+                    setShowAddUserModal(true);
+                  }}
                   className="inline-flex items-center gap-2 rounded-xl bg-brand-blue px-4 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-brand-blue-dark active:scale-95 transition-all shrink-0"
                 >
                   <UserPlus className="h-4.5 w-4.5" />
@@ -688,96 +561,10 @@ export default function AdminDashboardPage() {
                   <span>{userSuccess}</span>
                 </div>
               )}
-              {userError && !showAddUserModal && (
+              {userError && (
                 <div className="flex items-center gap-2 rounded-2xl bg-red-50 border border-red-200 p-4 text-sm font-medium text-red-700">
                   <XCircle className="h-5 w-5 text-red-500 shrink-0" />
                   <span>{userError}</span>
-                </div>
-              )}
-              {emailFallbackNotice && (
-                <div className="rounded-2xl bg-amber-50 border border-amber-300 p-4 sm:p-5 text-sm text-amber-950 shadow-xs space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-2.5">
-                      <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
-                      <div>
-                        <p className="font-bold text-amber-950">
-                          {emailFallbackNotice.error
-                            ? `Tài khoản "${emailFallbackNotice.fullName}" đã được lưu nhưng gửi email thất bại`
-                            : `Mật khẩu khởi tạo tự động cho "${emailFallbackNotice.fullName}" (chưa gửi email)`}
-                        </p>
-                        {emailFallbackNotice.error && (
-                          <p className="text-xs text-amber-800 mt-1">
-                            Chi tiết lỗi: <span className="font-mono">{emailFallbackNotice.error}</span>
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setEmailFallbackNotice(null)}
-                      className="rounded-lg p-1 text-amber-700 hover:bg-amber-100"
-                      title="Đóng thông báo"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-
-                  {emailFallbackNotice.generatedPassword && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white border border-amber-200 px-3.5 py-2.5">
-                      <div className="text-xs sm:text-sm">
-                        <span className="text-slate-500">Email: </span>
-                        <span className="font-mono font-semibold text-slate-800 mr-3">
-                          {emailFallbackNotice.email}
-                        </span>
-                        <span className="text-slate-500">Mật khẩu tạm (hiển thị 1 lần): </span>
-                        <span className="inline-block rounded bg-amber-100 px-2 py-0.5 font-mono font-extrabold text-slate-900 select-all">
-                          {emailFallbackNotice.generatedPassword}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyFallbackPassword(emailFallbackNotice.generatedPassword!)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
-                      >
-                        {copiedFallbackPwd ? (
-                          <>
-                            <Check className="h-3.5 w-3.5 text-emerald-400" />
-                            <span>Đã sao chép</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5" />
-                            <span>Sao chép mật khẩu</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  )}
-
-                  {emailFallbackNotice.error && emailFallbackNotice.userId && (
-                    <div className="flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleResendWelcomeEmail(
-                            emailFallbackNotice.userId,
-                            emailFallbackNotice.email,
-                            emailFallbackNotice.fullName,
-                            true
-                          )
-                        }
-                        disabled={resendingUserId === emailFallbackNotice.userId}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-brand-blue px-3.5 py-2 text-xs font-bold text-white hover:bg-brand-blue-dark disabled:opacity-50"
-                      >
-                        {resendingUserId === emailFallbackNotice.userId ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <RefreshCw className="h-3.5 w-3.5" />
-                        )}
-                        <span>Thử gửi lại email</span>
-                      </button>
-                    </div>
-                  )}
                 </div>
               )}
 
@@ -880,7 +667,14 @@ export default function AdminDashboardPage() {
                               </p>
                               <button
                                 type="button"
-                                onClick={handleOpenAddUserModal}
+                                onClick={() => {
+                                  setNewUserName('');
+                                  setNewUserEmail('');
+                                  setNewUserPassword('');
+                                  setNewUserRole(userRoleSubTab);
+                                  setUserError('');
+                                  setShowAddUserModal(true);
+                                }}
                                 className="mt-1 text-xs font-bold text-brand-blue hover:underline"
                               >
                                 + Tạo tài khoản mới ngay
@@ -906,13 +700,7 @@ export default function AdminDashboardPage() {
                                 </div>
                               </td>
                               <td className="px-4 py-4 text-slate-600 font-mono text-xs sm:text-sm">
-                                <div>{u.email}</div>
-                                {u.welcomeEmailSentAt && (
-                                  <div className="mt-0.5 font-sans text-[11px] text-emerald-600 font-medium">
-                                    Đã gửi email:{' '}
-                                    {new Date(u.welcomeEmailSentAt).toLocaleDateString('vi-VN')}
-                                  </div>
-                                )}
+                                {u.email}
                               </td>
                               <td className="px-4 py-4">
                                 {u.role === 'admin' ? (
@@ -930,46 +718,18 @@ export default function AdminDashboardPage() {
                                 )}
                               </td>
                               <td className="px-4 py-4">
-                                {(u as any).isActive === false ? (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-red-50 border border-red-200/80 px-3 py-1 text-xs font-bold text-red-700">
-                                    Đã khóa
-                                  </span>
-                                ) : u.activationStatus === 'pending' ? (
-                                  <span
-                                    className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-xs font-bold text-amber-800"
-                                    title="Người dùng chưa đăng nhập lần đầu sau khi được cấp tài khoản"
-                                  >
-                                    Chờ kích hoạt
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200/70 px-3 py-1 text-xs font-bold text-emerald-700">
-                                    Hoạt động
-                                  </span>
-                                )}
+                                <span
+                                  className={`rounded-full px-3 py-1 text-xs font-bold ${
+                                    (u as any).isActive !== false
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'bg-red-50 text-red-700'
+                                  }`}
+                                >
+                                  {(u as any).isActive !== false ? 'Hoạt động' : 'Đã khóa'}
+                                </span>
                               </td>
                               <td className="px-5 py-4 text-right">
                                 <div className="flex items-center justify-end gap-1.5">
-                                  {!isSuperAdmin && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleResendWelcomeEmail(userId, u.email, u.fullName)}
-                                      disabled={
-                                        resendingUserId === userId || (u as any).isActive === false
-                                      }
-                                      className="rounded-lg p-1.5 text-brand-blue hover:bg-sky-50 hover:text-brand-blue-dark disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
-                                      title={
-                                        (u as any).isActive === false
-                                          ? 'Mở khóa tài khoản trước khi gửi lại email đăng nhập'
-                                          : 'Gửi lại email hướng dẫn đăng nhập (tạo mật khẩu khởi tạo mới)'
-                                      }
-                                    >
-                                      {resendingUserId === userId ? (
-                                        <Loader2 className="h-4 w-4 animate-spin" />
-                                      ) : (
-                                        <Send className="h-4 w-4" />
-                                      )}
-                                    </button>
-                                  )}
                                   <button
                                     type="button"
                                     onClick={() => handleOpenEditModal(u)}
@@ -1386,13 +1146,9 @@ export default function AdminDashboardPage() {
                         <option value="active">🟢 Hoạt động (Bình thường)</option>
                         <option value="inactive">🔴 Đã khóa (Tạm ngưng)</option>
                       </select>
-                      {editingUser.email === 'hailua112003@gmail.com' ? (
+                      {editingUser.email === 'hailua112003@gmail.com' && (
                         <p className="text-[10px] text-amber-600 mt-1">Super Admin không thể bị khóa</p>
-                      ) : editingUser.activationStatus === 'pending' && editIsActive ? (
-                        <p className="text-[10px] text-amber-700 mt-1">
-                          Đang chờ kích hoạt — sẽ tự chuyển sang Hoạt động khi người dùng đăng nhập lần đầu.
-                        </p>
-                      ) : null}
+                      )}
                     </div>
                   </div>
 
@@ -1513,6 +1269,24 @@ export default function AdminDashboardPage() {
                     </p>
                   </div>
 
+                  {/* Password Field */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Mật khẩu khởi tạo <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Tối thiểu 6 ký tự"
+                      value={newUserPassword}
+                      onChange={(e) => setNewUserPassword(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/15 font-mono transition-all"
+                    />
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Mật khẩu được băm an toàn SHA-256 phía client trước khi truyền về server.
+                    </p>
+                  </div>
+
                   {/* Role Field */}
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -1528,85 +1302,6 @@ export default function AdminDashboardPage() {
                       <option value="admin">👑 Quản trị viên</option>
                     </select>
                   </div>
-
-                  {/* Send Notification Email Checkbox */}
-                  <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 space-y-3">
-                    <label className="flex items-start gap-2.5 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={sendWelcomeEmail}
-                        onChange={(e) => setSendWelcomeEmail(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-blue focus:ring-brand-blue"
-                      />
-                      <div>
-                        <span className="block text-xs sm:text-sm font-bold text-slate-800">
-                          Gửi email thông báo &amp; hướng dẫn đăng nhập
-                        </span>
-                        <span className="block text-[11px] text-slate-600 mt-0.5">
-                          Hệ thống tự động gửi email chứa họ tên, Gmail, mật khẩu khởi tạo và liên kết đăng nhập tới hộp thư người dùng.
-                        </span>
-                      </div>
-                    </label>
-
-                    <div className="border-t border-sky-200/70 pt-3">
-                      <label className="flex items-center justify-between gap-3 cursor-pointer select-none">
-                        <div className="flex items-center gap-2">
-                          <Sparkles className="h-4 w-4 text-brand-blue shrink-0" />
-                          <span className="text-xs font-bold text-slate-800">
-                            Tự động tạo mật khẩu khởi tạo an toàn
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={autoGeneratePassword}
-                          onClick={() => {
-                            setAutoGeneratePassword((prev) => !prev);
-                            setNewUserPassword('');
-                          }}
-                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                            autoGeneratePassword ? 'bg-brand-blue' : 'bg-slate-300'
-                          }`}
-                        >
-                          <span
-                            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                              autoGeneratePassword ? 'translate-x-6' : 'translate-x-1'
-                            }`}
-                          />
-                        </button>
-                      </label>
-                    </div>
-                  </div>
-
-                  {/* Password Field (Shown only when Admin toggles manual password) */}
-                  {autoGeneratePassword ? (
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 leading-relaxed">
-                      Máy chủ sẽ tự động sinh mật khẩu ngẫu nhiên gồm 10 ký tự an toàn
-                      {sendWelcomeEmail
-                        ? ' và gửi thẳng vào hộp thư Gmail của người dùng.'
-                        : ' và hiển thị một lần sau khi tạo để bạn bàn giao thủ công.'}
-                    </div>
-                  ) : (
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                        Mật khẩu khởi tạo thủ công <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        minLength={6}
-                        placeholder="Tối thiểu 6 ký tự"
-                        value={newUserPassword}
-                        onChange={(e) => setNewUserPassword(e.target.value)}
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/15 font-mono transition-all"
-                      />
-                      <p className="text-[11px] text-slate-400 mt-1">
-                        {sendWelcomeEmail
-                          ? 'Mật khẩu này sẽ được gửi kèm trong email hướng dẫn đăng nhập và lưu ở dạng băm an toàn trong cơ sở dữ liệu.'
-                          : 'Mật khẩu được băm an toàn SHA-256 phía client trước khi truyền về server.'}
-                      </p>
-                    </div>
-                  )}
 
                   {/* Modal Actions */}
                   <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 mt-6">
@@ -1628,14 +1323,10 @@ export default function AdminDashboardPage() {
                       {actionLoading === 'create-user' ? (
                         <>
                           <Loader2 className="h-4 w-4 animate-spin" />
-                          <span>
-                            {sendWelcomeEmail ? 'Đang tạo & gửi email...' : 'Đang tạo tài khoản...'}
-                          </span>
+                          <span>Đang tạo tài khoản...</span>
                         </>
                       ) : (
-                        <span>
-                          {sendWelcomeEmail ? 'Tạo tài khoản & Gửi email' : 'Lưu & Tạo người dùng'}
-                        </span>
+                        <span>Lưu & Tạo người dùng</span>
                       )}
                     </button>
                   </div>

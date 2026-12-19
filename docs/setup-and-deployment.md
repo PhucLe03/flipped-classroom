@@ -31,12 +31,6 @@ Reference template: [`server/.env.example`](../server/.env.example)
 | `AUTO_SEED` | No | Auto (local non-prod only) | `'true'` or `'false'` to override automatic startup seeding. |
 | `ALLOW_MEMORY_DB` | No | `false` | `'true'` forces in-memory MongoDB fallback (tests only). |
 | `ALLOW_DESTRUCTIVE_SEED` | No | `false` | `'true'` overrides remote-DB protection on `seedData(true)` (**dangerous**). |
-| `APP_URL` | Prod/Dev: **Yes** | `CLIENT_URL` or `http://localhost:3000` | Frontend URL used in welcome email links (e.g., `https://flippedclassroom.site` on prod, `https://flippedclassroom.site/dev` on dev). |
-| `EMAIL_PROVIDER` | No | `console` | `'resend'` (HTTPS port 443, recommended for Render), `'smtp'` (local/VPS only), or `'console'` (local dev/tests). |
-| `RESEND_API_KEY` | When `resend` | — | Resend API key (`re_...`) from [resend.com](https://resend.com). |
-| `EMAIL_FROM` | When `resend` | `SMTP_USER` | Verified sender address on your domain (e.g., `noreply@flippedclassroom.site`). |
-| `EMAIL_FROM_NAME` | No | `Học Liệu Số - Flipped Classroom` | Sender display name in welcome emails. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` | When `smtp` | `smtp.gmail.com` / `465` / `true` | Optional SMTP settings (note: Render Free Tier blocks outbound SMTP ports 25/465/587). |
 
 ### Frontend (`client/.env.local`)
 
@@ -114,7 +108,6 @@ The repository contains 10 standalone TypeScript test scripts executed directly 
 | `test-change-password.ts` | Uses `connectDB()` | Current password check, reuse rejection, and 2-layer re-hashing on password change. |
 | `test-comments.ts` | `ALLOW_MEMORY_DB=true` + HTTP server | Live HTTP tests for root comments, level-2 flattening, and author-only soft deletion (`npm run test:comments`). |
 | `test-admin-edit-user.ts` | `ALLOW_MEMORY_DB=true` + HTTP server | Live HTTP tests for `PUT /api/admin/users/:id` and Super Admin lock/demote guards (`npm run test:admin-edit`). |
-| `test-admin-welcome-email.ts` | `ALLOW_MEMORY_DB=true` + `EMAIL_PROVIDER=console` | Live HTTP tests for auto/manual password creation, HTML escaping, welcome email login, failure fallback, and `POST /api/admin/users/:id/resend-welcome` (`npm run test:welcome-email`). |
 | `test-admin-users-tabs-pagination.ts` | `ALLOW_MEMORY_DB=true` + HTTP server | Live HTTP tests for role sub-tabs (`student`/`teacher`/`admin`), pagination bounds, and ellipsis math. |
 | `test-keep-alive.ts` | Local HTTP server (port `5099`) | `normalizeHealthUrl()` and `runKeepAlive()` retry/timeout behavior against `/api/health`. |
 
@@ -154,8 +147,7 @@ Triggered on pushes/PRs to `master`, `main`, or `dev`, and manually via `workflo
   2. If remote branch `dev` exists, checks out `dev` and builds Developer Mode (`NEXT_PUBLIC_APP_ENV='dev'`, `NEXT_PUBLIC_BASE_PATH='/dev'`, `NEXT_PUBLIC_DEV_API_URL`) into `./pages-dist/dev/`.
   3. Uploads the combined `./pages-dist/` artifact and deploys to GitHub Pages via `actions/deploy-pages@v4`.
 
-**Required GitHub Environment Settings (`Settings → Environments → github-pages`):**
-- **Deployment branches and tags**: Allow **both `master` and `dev`** (GitHub defaults `github-pages` to the default branch only, which rejects `dev` pushes with `Branch "dev" is not allowed to deploy to github-pages due to environment protection rules`).
+**Required GitHub Environment Variables / Secrets (`github-pages` environment):**
 - `NEXT_PUBLIC_API_URL`: Production backend URL (e.g., `https://flipped-classroom.onrender.com/api`).
 - `NEXT_PUBLIC_DEV_API_URL`: Developer Mode backend URL (e.g., `https://flipped-classroom-dev.onrender.com/api`).
 

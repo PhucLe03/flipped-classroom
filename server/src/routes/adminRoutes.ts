@@ -3,7 +3,6 @@ import {
   getPlatformStats,
   getUsers,
   createUser,
-  resendWelcomeEmail,
   updateUser,
   updateUserRole,
   toggleUserStatus,
@@ -20,7 +19,6 @@ router.use(protect, requireRole('admin'));
 router.get('/stats', getPlatformStats);
 router.get('/users', getUsers);
 router.post('/users', createUser);
-router.post('/users/:id/resend-welcome', resendWelcomeEmail);
 router.put('/users/:id', updateUser);
 router.patch('/users/:id/role', updateUserRole);
 router.patch('/users/:id/status', toggleUserStatus);
